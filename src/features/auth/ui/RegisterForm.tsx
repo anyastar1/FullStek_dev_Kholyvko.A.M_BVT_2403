@@ -5,8 +5,6 @@ import { useForm } from "@/shared/lib/useForm";
 import { PasswordField } from "@/shared/ui/PasswordField";
 import { SubmitButton } from "@/shared/ui/SubmitButton";
 import { emptyRegister, validateRegister } from "../model/validateAuth";
-
-/** Форма регистрации. После успеха пользователь сразу входит (backend выдаёт токены), переход делает GuestRoute. */
 export function RegisterForm() {
   const { register } = useAuth();
   const { field, handleSubmit } = useForm(emptyRegister, validateRegister);

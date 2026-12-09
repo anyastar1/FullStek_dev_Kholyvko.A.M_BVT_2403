@@ -13,15 +13,11 @@ interface EditProfileDialogProps {
 }
 
 const FORM_ID = "edit-profile-form";
-
-/** Окно редактирования профиля с валидацией полей. */
 export function EditProfileDialog({ open, user, onClose, onSaved }: EditProfileDialogProps) {
   const { field, handleSubmit, reset } = useForm(emptyProfile, validateProfile);
   const { applyUser } = useAuth();
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-
-  // при каждом открытии подставляем актуальные данные и очищаем ошибки
   useEffect(() => {
     if (open) {
       reset({ name: user.name, phone: user.phone, city: user.city });

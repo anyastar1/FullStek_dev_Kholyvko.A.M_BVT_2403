@@ -6,10 +6,6 @@ import { PasswordField } from "@/shared/ui/PasswordField";
 import { SubmitButton } from "@/shared/ui/SubmitButton";
 import { emptyLogin, validateLogin } from "../model/validateAuth";
 
-/**
- * Форма входа. После успеха переход выполняет GuestRoute: состояние входа меняется,
- * и пользователя возвращают на страницу, с которой его отправили на /login.
- */
 export function LoginForm() {
   const { login } = useAuth();
   const { field, handleSubmit } = useForm(emptyLogin, validateLogin);

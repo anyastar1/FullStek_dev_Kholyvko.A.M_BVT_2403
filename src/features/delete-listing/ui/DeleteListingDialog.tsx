@@ -35,8 +35,8 @@ export function DeleteListingDialog({ pet, onClose, onDeleted }: DeleteListingDi
     try {
       await deletePet(pet.id);
       onDeleted(pet);
-    } catch {
-      setError("Не удалось удалить объявление. Попробуйте ещё раз.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось удалить объявление. Попробуйте ещё раз.");
     } finally {
       setLoading(false);
     }
