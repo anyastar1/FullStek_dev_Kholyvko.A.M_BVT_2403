@@ -5,12 +5,6 @@ import { LoadingState } from "@/shared/ui/StateViews";
 interface FromState {
   from?: { pathname: string; search?: string };
 }
-
-/**
- * Страницы входа и регистрации только для гостей. Вошедшего пользователя отправляет туда,
- * откуда его перенаправили на /login (или в профиль). Поэтому после успешного входа
- * форма сама никуда не переходит: меняется состояние, и этот компонент делает редирект.
- */
 export function GuestRoute() {
   const { status } = useAuth();
   const location = useLocation();

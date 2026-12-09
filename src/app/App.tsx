@@ -12,7 +12,6 @@ import { AppLayout } from "./layout/AppLayout";
 import { GuestRoute } from "./routes/GuestRoute";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 
-/** Все маршруты приложения в одном месте: публичные, приватные и только для гостей. */
 export function App() {
   return (
     <Routes>
@@ -21,14 +20,10 @@ export function App() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/feed" element={<FeedPage />} />
         <Route path="/pets/:petId" element={<PetDetailPage />} />
-
-        {/* приватные страницы: только для вошедших */}
         <Route element={<ProtectedRoute />}>
           <Route path="/pets/new" element={<CreateListingPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
-
-        {/* вход и регистрация: только для гостей */}
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
