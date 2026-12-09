@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app import auth, crud, models, schemas
+from app import auth, crud, models, schemas, search, uploads
+from app.config import get_settings
 from app.database import get_db
 from app.models import ListingStatus, Species
 
@@ -27,6 +28,24 @@ def create_listing(
 ):
     """Приватный маршрут: автором объявления становится вошедший пользователь."""
     return crud.create_listing(db, current.id, data)
+
+
+@router.post(
+    "/search",
+    response_model=list[schemas.ListingMatch],
+    responses={
+        413: {"model": schemas.ErrorResponse, "description": "Файл слишком большой"},
+        415: {"model": schemas.ErrorResponse, "description": "Неподдерживаемый тип файла"},
+    },
+)
+async def search_by_photo(
+    file: UploadFile = File(...),
+    species: Species = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Публичный маршрут: загруженное фото не сохраняется. Возвращает похожие объявления с оценкой совпадения (заглушка)."""
+    content, _ = await uploads.read_image(file)
+    return search.find_similar(db, content, species)
 
 
 @router.get(
@@ -98,4 +117,30 @@ def delete_listing(
     db: Session = Depends(get_db),
 ):
     auth.get_own_listing(db, listing_id, current)
-    crud.delete_listing(db, listing_id)
+    crud.delete_listing(db, listing_id, get_settings().upload_dir)
+
+
+@router.post(
+    "/{listing_id}/photo",
+    response_model=schemas.ListingRead,
+    responses={
+        **_PRIVATE,
+        413: {"model": schemas.ErrorResponse, "description": "Файл слишком большой"},
+        415: {"model": schemas.ErrorResponse, "description": "Неподдерживаемый тип файла"},
+    },
+)
+async def upload_listing_photo(
+    listing_id: int,
+    file: UploadFile = File(...),
+    current: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Загружает (или заменяет) фото объявления. Только автор."""
+    auth.get_own_listing(db, listing_id, current)
+    content, extension = await uploads.read_image(file)
+    url = uploads.save_bytes(content, extension)
+    try:
+        return crud.set_listing_photo(db, listing_id, url, get_settings().upload_dir)
+    except Exception:
+        uploads.remove_by_url(url)
+        raise

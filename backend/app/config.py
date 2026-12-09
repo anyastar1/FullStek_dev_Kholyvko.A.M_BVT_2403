@@ -6,13 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     """Настройки приложения. Значения берутся из переменных окружения / файла .env."""
-
-    # Обязательный параметр: без него приложение не запустится
-    # (так секреты не попадают в код и в репозиторий).
     database_url: str
-
-    # Секрет для подписи JWT. Обязательный, не короче 32 символов, в репозиторий не попадает.
-    # Сгенерировать: python -c "import secrets; print(secrets.token_urlsafe(48))"
     secret_key: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 15

@@ -23,7 +23,6 @@ def _not_found(what: str, obj_id: int) -> AppError:
     return AppError(404, f"{what} с id={obj_id} не найден(а)")
 
 
-
 def get_user(db: Session, user_id: int) -> models.User:
     user = db.get(models.User, user_id)
     if user is None:
@@ -82,13 +81,11 @@ def update_user(db: Session, user_id: int, data: schemas.UserUpdate) -> models.U
 def delete_user(db: Session, user_id: int, upload_dir: str) -> None:
     user = get_user(db, user_id)
     files = [photo.url for pet in user.pets for photo in pet.photos]
+    files += [listing.photo_url for listing in user.listings if listing.photo_url]
     db.delete(user)  # каскадом удалятся питомцы, их фото и объявления
     db.commit()
     for url in files:
         _remove_file(url, upload_dir)
-
-
-# ---------- Питомцы ----------
 
 
 def get_pet(db: Session, pet_id: int) -> models.Pet:
@@ -99,7 +96,7 @@ def get_pet(db: Session, pet_id: int) -> models.Pet:
 
 
 def list_user_pets(db: Session, user_id: int) -> list[models.Pet]:
-    get_user(db, user_id)  # 404, если пользователя нет
+    get_user(db, user_id) 
     return list(db.scalars(select(models.Pet).where(models.Pet.owner_id == user_id).order_by(models.Pet.id)))
 
 
@@ -128,7 +125,7 @@ def update_pet(db: Session, pet_id: int, data: schemas.PetUpdate) -> models.Pet:
 def delete_pet(db: Session, pet_id: int, upload_dir: str) -> None:
     pet = get_pet(db, pet_id)
     files = [photo.url for photo in pet.photos]
-    db.delete(pet)  # фото удаляются каскадом, у объявлений pet_id станет NULL
+    db.delete(pet) 
     db.commit()
     for url in files:
         _remove_file(url, upload_dir)
@@ -152,10 +149,6 @@ def delete_pet_photo(db: Session, pet_id: int, photo_id: int, upload_dir: str) -
     db.delete(photo)
     db.commit()
     _remove_file(url, upload_dir)
-
-
-# ---------- Объявления ----------
-
 
 def get_listing(db: Session, listing_id: int) -> models.Listing:
     listing = db.get(models.Listing, listing_id)
@@ -224,17 +217,31 @@ def update_listing(db: Session, listing_id: int, data: schemas.ListingUpdate) ->
     return listing
 
 
-def delete_listing(db: Session, listing_id: int) -> None:
+def delete_listing(db: Session, listing_id: int, upload_dir: str) -> None:
     listing = get_listing(db, listing_id)
+    photo_url = listing.photo_url
     db.delete(listing)
     db.commit()
+    if photo_url:
+        _remove_file(photo_url, upload_dir)
 
 
-# ---------- Файлы ----------
+def set_listing_photo(db: Session, listing_id: int, url: str, upload_dir: str) -> models.Listing:
+    """Заменяет фото объявления; прежний загруженный файл удаляется с диска."""
+    listing = get_listing(db, listing_id)
+    old_url = listing.photo_url
+    listing.photo_url = url
+    db.commit()
+    db.refresh(listing)
+    if old_url:
+        _remove_file(old_url, upload_dir)
+    return listing
 
 
 def _remove_file(url: str, upload_dir: str) -> None:
     """Удаляет файл фото с диска (если он есть). URL вида /uploads/<имя>."""
+    if not url.startswith("/uploads/"):
+        return  
     name = Path(url).name
     path = Path(upload_dir) / name
     try:

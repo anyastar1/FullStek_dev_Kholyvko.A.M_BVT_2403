@@ -20,10 +20,11 @@ def _unauthorized(detail: str) -> AppError:
 
 
 def _aware(value: datetime) -> datetime:
+    """SQLite отдаёт даты без часового пояса; считаем их UTC."""
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
-
 def _issue_tokens(db: Session, user: models.User, session_id: str | None = None) -> schemas.TokenPair:
+    """Создаёт пару токенов. Новая сессия получает новый session_id, при обновлении он сохраняется."""
     settings = get_settings()
     access, expires_in = security.create_access_token(user.id)
     refresh = security.new_refresh_token()
@@ -43,10 +44,6 @@ def _auth_response(db: Session, user: models.User) -> schemas.AuthResponse:
     pair = _issue_tokens(db, user)
     return schemas.AuthResponse(**pair.model_dump(), user=schemas.UserRead.model_validate(user))
 
-
-# ---------- Сценарии ----------
-
-
 def register(db: Session, data: schemas.RegisterRequest) -> schemas.AuthResponse:
     user = crud.create_user(db, data, security.hash_password(data.password))
     return _auth_response(db, user)
@@ -54,7 +51,6 @@ def register(db: Session, data: schemas.RegisterRequest) -> schemas.AuthResponse
 
 def login(db: Session, email: str, password: str) -> schemas.AuthResponse:
     user = crud.get_user_by_email(db, email)
-    # Проверка выполняется и для несуществующего email, ответ один и тот же в обоих случаях.
     if not security.verify_password(password, user.password_hash if user else None) or user is None:
         raise _unauthorized("Неверный email или пароль")
     return _auth_response(db, user)
@@ -90,7 +86,7 @@ def refresh(db: Session, raw_token: str) -> schemas.TokenPair:
     if user is None:
         raise _unauthorized("Недействительный refresh token")
 
-    stored.revoked_at = datetime.now(timezone.utc) 
+    stored.revoked_at = datetime.now(timezone.utc)  
     db.flush()
     return _issue_tokens(db, user, stored.session_id)
 
@@ -100,6 +96,7 @@ def logout(db: Session, raw_token: str) -> None:
     stored = _find_refresh(db, raw_token)
     if stored is not None:
         _revoke_session(db, stored.session_id)
+
 
 
 def _user_from_token(db: Session, token: str) -> models.User:
@@ -114,15 +111,18 @@ def _user_from_token(db: Session, token: str) -> models.User:
 
 
 def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
+    """Для приватных маршрутов: без действительного access token — 401."""
     if not token:
         raise _unauthorized("Требуется авторизация")
     return _user_from_token(db, token)
 
 
 def get_optional_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User | None:
+    """Для публичных маршрутов, где вошедший пользователь видит больше. Без токена — None."""
     if not token:
         return None
     return _user_from_token(db, token)
+
 
 def forbidden(detail: str = "Нет прав на это действие") -> AppError:
     return AppError(403, detail)
@@ -134,7 +134,7 @@ def ensure_self(current: models.User, user_id: int) -> None:
 
 
 def get_owned_pet(db: Session, pet_id: int, current: models.User) -> models.Pet:
-    pet = crud.get_pet(db, pet_id)  # 404, если питомца нет
+    pet = crud.get_pet(db, pet_id) 
     if pet.owner_id != current.id:
         raise forbidden("Это не ваш питомец")
     return pet

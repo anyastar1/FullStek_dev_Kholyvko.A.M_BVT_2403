@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import models  # noqa: F401  (регистрирует модели в Base.metadata)
+from app import models  
 from app.api import auth, listings, pets, users
 from app.config import get_settings
 from app.crud import AppError
@@ -26,9 +26,10 @@ app = FastAPI(
     title="Нашлись — API поиска потерянных животных",
     description=(
         "Backend: пользователи, питомцы с фото и объявления «потерян/найден». "
-        "ЛР №4: регистрация и вход, JWT access token, refresh token с отзывом, разграничение прав."
+        "ЛР №4: регистрация и вход, JWT access token, refresh token с отзывом, разграничение прав. "
+        "ЛР №5: фото объявлений, поиск по фото, начальные данные (python -m app.seed)."
     ),
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 

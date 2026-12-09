@@ -20,7 +20,6 @@ def _check_phone(value: str | None) -> str | None:
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-
 class UserCreate(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=100)
@@ -59,10 +58,6 @@ class UserRead(ORMModel):
     city: str | None
     created_at: datetime
 
-
-# ---------- Питомцы и фото ----------
-
-
 class PetPhotoRead(ORMModel):
     id: int
     url: str
@@ -97,9 +92,6 @@ class PetRead(ORMModel):
     photos: list[PetPhotoRead] = []
 
 
-# ---------- Объявления ----------
-
-
 class ListingBase(BaseModel):
     status: ListingStatus
     species: Species
@@ -125,7 +117,6 @@ class ListingBase(BaseModel):
 
 
 class ListingCreate(ListingBase):
-    # Автор объявления — текущий пользователь (из access token), в теле его не передают.
     pet_id: int | None = None
 
 
@@ -175,8 +166,10 @@ class ListingRead(ORMModel):
     created_at: datetime
 
 
-# ---------- Аутентификация ----------
+class ListingMatch(ListingRead):
+    """Объявление в результатах поиска по фото: оценка совпадения от 0 до 100."""
 
+    match_score: int
 
 class LoginRequest(BaseModel):
     email: EmailStr

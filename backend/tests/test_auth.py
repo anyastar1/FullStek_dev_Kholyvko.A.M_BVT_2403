@@ -1,29 +1,19 @@
-"""Регистрация, вход, токены, выход и разграничение прав."""
-
 from datetime import datetime, timedelta, timezone
-
 import jwt
 from sqlalchemy import update
-
 from app import models
 from app.config import get_settings
 from app.database import get_db
 from app.main import app
 from tests.conftest import PASSWORD, bearer, register
 
-
 def _db(client):
     return next(app.dependency_overrides[get_db]())
-
-
-# ---------- Регистрация ----------
-
-
 def test_register_returns_tokens_and_user(client):
     body = register(client, email="Bob@Example.com", name=" Боб ")
     assert body["token_type"] == "bearer" and body["expires_in"] > 0
     assert body["access_token"] and body["refresh_token"]
-    assert body["user"]["email"] == "bob@example.com"  # email приводится к нижнему регистру
+    assert body["user"]["email"] == "bob@example.com" 
     assert body["user"]["name"] == "Боб"
     assert "password" not in body["user"] and "password_hash" not in body["user"]
 
@@ -33,15 +23,12 @@ def test_password_is_stored_as_hash(client):
     db = _db(client)
     stored = db.query(models.User).one().password_hash
     assert stored != PASSWORD and PASSWORD not in stored
-    assert stored.startswith("$argon2id$")  # стойкий хеш для паролей, соль внутри строки
-
-
+    assert stored.startswith("$argon2id$")  
 def test_same_password_gives_different_hashes(client):
     register(client, email="a@example.com")
     register(client, email="b@example.com")
     hashes = [u.password_hash for u in _db(client).query(models.User).all()]
-    assert hashes[0] != hashes[1]  # у каждого хеша своя соль
-
+    assert hashes[0] != hashes[1]  
 
 def test_register_duplicate_email_returns_409(client, session):
     response = client.post(
@@ -57,11 +44,6 @@ def test_register_validation(client):
     assert client.post("/auth/register", json={**ok, "name": "   "}).status_code == 422
     assert client.post("/auth/register", json={**ok, "phone": "abc"}).status_code == 422
     assert client.post("/auth/register", json={k: v for k, v in ok.items() if k != "password"}).status_code == 422
-
-
-# ---------- Вход ----------
-
-
 def test_login_success(client, session):
     response = client.post("/auth/login", json={"email": "ANNA@example.com", "password": PASSWORD})
     assert response.status_code == 200
@@ -72,16 +54,13 @@ def test_login_wrong_password_and_unknown_email_look_the_same(client, session):
     wrong = client.post("/auth/login", json={"email": "anna@example.com", "password": "wrong-password"})
     unknown = client.post("/auth/login", json={"email": "nobody@example.com", "password": PASSWORD})
     assert wrong.status_code == unknown.status_code == 401
-    assert wrong.json() == unknown.json()  # нельзя понять, какие email зарегистрированы
+    assert wrong.json() == unknown.json()  
     assert wrong.headers["www-authenticate"] == "Bearer"
 
 
 def test_login_form_for_swagger(client, session):
     response = client.post("/auth/token", data={"username": "anna@example.com", "password": PASSWORD})
     assert response.status_code == 200 and response.json()["access_token"]
-
-
-# ---------- Access token и защищённые маршруты ----------
 
 
 def test_me_requires_valid_token(client, session):
@@ -139,9 +118,6 @@ def test_public_routes_work_without_token(client):
     assert client.get("/listings").status_code == 200
 
 
-# ---------- Права на чужие данные ----------
-
-
 def test_cannot_touch_another_users_profile_and_pets(client, user, headers, other_session):
     other_headers = bearer(other_session)
     other_id = other_session["user"]["id"]
@@ -160,7 +136,6 @@ def test_cannot_touch_another_users_profile_and_pets(client, user, headers, othe
         client.post(f"/pets/{pet['id']}/photos", files={"file": ("a.png", b"x", "image/png")}, headers=headers).status_code
         == 403
     )
-    # владелец по-прежнему имеет доступ
     assert client.get(f"/pets/{pet['id']}", headers=other_headers).status_code == 200
 
 
@@ -183,9 +158,6 @@ def test_inactive_listings_only_for_their_author(client, user, headers, listing_
     assert other.status_code == 403
 
 
-# ---------- Refresh token ----------
-
-
 def test_refresh_issues_new_pair_and_old_refresh_stops_working(client, session):
     first = session["refresh_token"]
     response = client.post("/auth/refresh", json={"refresh_token": first})
@@ -193,17 +165,13 @@ def test_refresh_issues_new_pair_and_old_refresh_stops_working(client, session):
     pair = response.json()
     assert pair["refresh_token"] != first and pair["access_token"]
     assert client.get("/auth/me", headers={"Authorization": f"Bearer {pair['access_token']}"}).status_code == 200
-
-    # старый токен одноразовый
     assert client.post("/auth/refresh", json={"refresh_token": first}).status_code == 401
 
 
 def test_reusing_old_refresh_revokes_the_whole_session(client, session):
     first = session["refresh_token"]
     second = client.post("/auth/refresh", json={"refresh_token": first}).json()["refresh_token"]
-    # повторное предъявление уже использованного токена = подозрение на кражу
     assert client.post("/auth/refresh", json={"refresh_token": first}).status_code == 401
-    # и «свежий» токен той же сессии тоже перестал работать
     assert client.post("/auth/refresh", json={"refresh_token": second}).status_code == 401
 
 
@@ -228,8 +196,6 @@ def test_refresh_token_is_stored_only_as_hash(client, session):
     assert len(stored.token_hash) == 64
 
 
-# ---------- Выход ----------
-
 
 def test_logout_revokes_refresh_token(client, session):
     assert client.post("/auth/logout", json={"refresh_token": session["refresh_token"]}).status_code == 204
@@ -243,7 +209,6 @@ def test_logout_revokes_tokens_issued_by_refresh_in_same_session(client, session
 
 
 def test_logout_affects_only_current_session(client, session):
-    # второй вход того же пользователя (другое устройство) — отдельная сессия
     other_device = client.post("/auth/login", json={"email": "anna@example.com", "password": PASSWORD}).json()
     client.post("/auth/logout", json={"refresh_token": session["refresh_token"]})
     assert client.post("/auth/refresh", json={"refresh_token": other_device["refresh_token"]}).status_code == 200

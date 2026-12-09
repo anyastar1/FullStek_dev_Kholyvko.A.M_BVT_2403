@@ -1,20 +1,18 @@
 import os
 import tempfile
-
-# Переменные окружения должны быть заданы ДО импорта приложения.
 _UPLOADS = tempfile.mkdtemp(prefix="nashlis_test_uploads_")
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["UPLOAD_DIR"] = _UPLOADS
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789abcdef"
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine  # noqa: E402
-from sqlalchemy.orm import sessionmaker  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
+import pytest 
+from fastapi.testclient import TestClient 
+from sqlalchemy import create_engine 
+from sqlalchemy.orm import sessionmaker  
+from sqlalchemy.pool import StaticPool 
 
-from app.database import Base, get_db  # noqa: E402
-from app.main import app  # noqa: E402
+from app.database import Base, get_db  
+from app.main import app  
 
 
 @pytest.fixture()

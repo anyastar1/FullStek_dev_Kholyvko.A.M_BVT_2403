@@ -1,11 +1,4 @@
-"""Проверка CRUD, валидации, кодов ошибок и связанных записей (все приватные запросы идут с токеном)."""
-
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
-
-
-# ---------- Пользователи ----------
-
-
 def test_user_profile_read_update_delete(client, user, headers):
     assert client.get(f"/users/{user['id']}", headers=headers).json()["name"] == "Анна"
 
@@ -13,7 +6,6 @@ def test_user_profile_read_update_delete(client, user, headers):
     assert updated.status_code == 200 and updated.json()["city"] == "Казань"
 
     assert client.delete(f"/users/{user['id']}", headers=headers).status_code == 204
-    # после удаления аккаунта токен больше не работает
     assert client.get("/auth/me", headers=headers).status_code == 401
 
 
@@ -29,11 +21,6 @@ def test_user_response_never_contains_password(client, user, headers):
 
 def test_non_integer_id_returns_422(client, headers):
     assert client.get("/users/abc", headers=headers).status_code == 422
-
-
-# ---------- Питомцы и фото ----------
-
-
 def test_pet_crud(client, user, headers):
     created = client.post(f"/users/{user['id']}/pets", json={"name": "Барсик", "species": "cat"}, headers=headers)
     assert created.status_code == 201
@@ -78,27 +65,18 @@ def test_photo_upload_rejects_wrong_type_and_missing_pet(client, user, headers):
     missing = client.post("/pets/999/photos", files={"file": ("cat.png", PNG, "image/png")}, headers=headers)
     assert missing.status_code == 404
 
-
-# ---------- Объявления ----------
-
-
 def test_listing_crud_and_public_read(client, user, headers, listing_payload):
     created = client.post("/listings", json=listing_payload, headers=headers)
     assert created.status_code == 201
     listing = created.json()
     assert listing["is_active"] is True
-    assert listing["author_id"] == user["id"]  # автор берётся из токена
-
-    # чтение публичное: без токена
+    assert listing["author_id"] == user["id"]  
     assert client.get(f"/listings/{listing['id']}").json()["name"] == "Рыжик"
     assert len(client.get("/listings").json()) == 1
-
     patched = client.patch(
         f"/listings/{listing['id']}", json={"description": "Нашёлся!", "is_active": False}, headers=headers
     )
     assert patched.status_code == 200 and patched.json()["is_active"] is False
-
-    # снятое с публикации объявление скрыто для всех, кроме автора
     assert client.get("/listings").json() == []
     assert client.get(f"/listings/{listing['id']}").status_code == 404
     assert client.get(f"/listings/{listing['id']}", headers=headers).status_code == 200
@@ -145,11 +123,6 @@ def test_listing_cannot_use_foreign_pet(client, headers, listing_payload, other_
     ).json()
     response = client.post("/listings", json={**listing_payload, "pet_id": foreign_pet["id"]}, headers=headers)
     assert response.status_code == 400
-
-
-# ---------- Связанные записи ----------
-
-
 def test_deleting_pet_keeps_listing_and_clears_pet_id(client, user, headers, listing_payload):
     pet = client.post(f"/users/{user['id']}/pets", json={"name": "Рыжик", "species": "cat"}, headers=headers).json()
     listing = client.post("/listings", json={**listing_payload, "pet_id": pet["id"]}, headers=headers).json()
@@ -169,5 +142,4 @@ def test_deleting_user_cascades_to_pets_photos_listings_and_tokens(client, sessi
     assert client.delete(f"/users/{user['id']}", headers=headers).status_code == 204
     assert client.get(f"/listings/{listing['id']}").status_code == 404
     assert client.get("/listings", params={"limit": 100}).json() == []
-    # refresh token удалённого пользователя больше не работает
     assert client.post("/auth/refresh", json={"refresh_token": session["refresh_token"]}).status_code == 401

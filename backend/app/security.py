@@ -1,8 +1,3 @@
-"""Криптографические примитивы: хеш пароля, JWT access token, refresh token.
-
-Слой не знает ни про БД, ни про HTTP.
-"""
-
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -13,14 +8,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from app.config import get_settings
 
-# ---------- Пароли ----------
-
-# Argon2id — современный алгоритм, предназначенный именно для хранения паролей:
-# медленный, требует много памяти, соль генерируется автоматически и входит в строку хеша.
 _hasher = PasswordHasher()
-
-# Хеш-пустышка: при входе с несуществующим email проверяем пароль с ним,
-# чтобы ответ занимал столько же времени и нельзя было угадать, какие email зарегистрированы.
 _DUMMY_HASH = _hasher.hash("dummy-password-for-timing")
 
 
@@ -34,9 +22,6 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
     except (VerificationError, InvalidHashError):
         return False
-
-
-# ---------- Access token (JWT) ----------
 
 ACCESS = "access"
 
@@ -62,7 +47,7 @@ def decode_access_token(token: str) -> int:
         payload = jwt.decode(
             token,
             settings.secret_key,
-            algorithms=[settings.jwt_algorithm],  # алгоритм задаём явно, из токена его не берём
+            algorithms=[settings.jwt_algorithm],  
             options={"require": ["exp", "sub", "type"]},
         )
         if payload["type"] != ACCESS:
@@ -71,15 +56,11 @@ def decode_access_token(token: str) -> int:
     except (jwt.PyJWTError, ValueError) as exc:
         raise InvalidToken(str(exc)) from exc
 
-
-# ---------- Refresh token ----------
-
-
 def new_refresh_token() -> str:
-    """Случайная непрозрачная строка (не JWT): её смысл известен только серверу."""
+    """Случайная непрозрачная строка"""
     return secrets.token_urlsafe(48)
 
 
 def hash_refresh_token(token: str) -> str:
-    """В БД лежит только SHA-256: утечка таблицы не даёт готовых токенов."""
+    """В БД лежит только SHA-256"""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
