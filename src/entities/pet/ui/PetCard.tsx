@@ -4,12 +4,14 @@ import RoomOutlinedIcon from "@mui/icons-material/RoomOutlined";
 import { Link as RouterLink } from "react-router-dom";
 import { formatDate } from "@/shared/lib/format";
 import type { Pet } from "../model/types";
-import { speciesLabel } from "../model/types";
+import { describePet } from "../model/types";
 import { StatusChip } from "./StatusChip";
 
 interface PetCardProps {
   pet: Pet;
+  /** Показывать процент совпадения (результаты ИИ-поиска) */
   showMatchScore?: boolean;
+  /** Кнопки под карточкой (например, «Удалить» в личном кабинете) */
   actions?: ReactNode;
 }
 
@@ -24,6 +26,13 @@ export function PetCard({ pet, showMatchScore = false, actions }: PetCardProps) 
         <Box sx={{ position: "relative" }}>
           <CardMedia component="img" height="200" image={pet.photoUrl} alt={pet.name} />
           <StatusChip status={pet.status} />
+          {!pet.isActive && (
+            <Chip
+              label="Снято с публикации"
+              size="small"
+              sx={{ position: "absolute", bottom: 12, left: 12, backgroundColor: "rgba(34,32,29,0.85)", color: "#FAF7F2" }}
+            />
+          )}
           {showMatchScore && pet.matchScore !== undefined && (
             <Chip
               label={`Совпадение ${pet.matchScore}%`}
@@ -49,7 +58,7 @@ export function PetCard({ pet, showMatchScore = false, actions }: PetCardProps) 
             </Typography>
           </Stack>
           <Typography variant="body2" color="text.secondary" gutterBottom>
-            {speciesLabel[pet.species]} · {pet.breed}
+            {describePet({ species: pet.species, breed: pet.breed, color: "" })}
           </Typography>
           <Stack direction="row" alignItems="center" gap={0.5} color="text.secondary">
             <RoomOutlinedIcon fontSize="small" />

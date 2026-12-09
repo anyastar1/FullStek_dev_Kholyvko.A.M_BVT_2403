@@ -15,10 +15,9 @@ export const authApi = {
   login: (email: string, password: string) =>
     request<AuthResponseDto>("/auth/login", { method: "POST", body: { email, password }, auth: false }),
 
-  /** Текущий пользователь по access token. */
+  
   me: () => request<ApiUser>("/auth/me"),
 
-  /** Завершает сессию на сервере: refresh token больше не обновляет access token. */
   logout: (refreshToken: string) =>
     request<void>("/auth/logout", { method: "POST", body: { refresh_token: refreshToken }, auth: false }),
 };

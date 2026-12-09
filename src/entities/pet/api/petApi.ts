@@ -1,53 +1,133 @@
-import { delay } from "@/shared/lib/delay";
+import { ApiError, request } from "@/shared/api/http";
+import { resolveMediaUrl } from "@/shared/api/media";
 import { getDemoMode } from "@/shared/lib/demoMode";
 import type { NewListing, Pet, PetSpecies } from "../model/types";
-import { mockPets } from "./mockData";
 
-let store: Pet[] = [...mockPets];
-let nextId = mockPets.length + 1;
+/**
+ * Запросы к backend (FastAPI): объявления «потерян / найден».
+ * Формат backend (snake_case, null вместо пустых полей) приводится к модели интерфейса здесь,
+ * поэтому остальной код frontend о формате ответов не знает.
+ */
 
-const NETWORK_ERROR = "Не удалось связаться с сервером. Проверьте соединение и повторите попытку.";
-
-async function simulateRequest(ms: number): Promise<void> {
-  await delay(ms);
-  if (getDemoMode() === "error") throw new Error(NETWORK_ERROR);
+interface ListingDto {
+  id: number;
+  author_id: number;
+  status: Pet["status"];
+  species: PetSpecies;
+  name: string;
+  breed: string | null;
+  color: string | null;
+  city: string;
+  district: string | null;
+  event_date: string;
+  description: string;
+  photo_url: string | null;
+  contact_name: string;
+  contact_phone: string;
+  is_active: boolean;
 }
 
-const newestFirst = (a: Pet, b: Pet) => b.date.localeCompare(a.date);
+interface ListingMatchDto extends ListingDto {
+  match_score: number;
+}
+
+export function toPet(dto: ListingDto | ListingMatchDto): Pet {
+  return {
+    id: String(dto.id),
+    authorId: String(dto.author_id),
+    name: dto.name,
+    species: dto.species,
+    breed: dto.breed ?? "",
+    color: dto.color ?? "",
+    status: dto.status,
+    city: dto.city,
+    district: dto.district ?? undefined,
+    date: dto.event_date,
+    description: dto.description,
+    photoUrl: resolveMediaUrl(dto.photo_url),
+    contactName: dto.contact_name,
+    contactPhone: dto.contact_phone,
+    isActive: dto.is_active,
+    matchScore: "match_score" in dto ? dto.match_score : undefined,
+  };
+}
+
+function toBody(input: NewListing) {
+  return {
+    status: input.status,
+    species: input.species,
+    name: input.name,
+    breed: input.breed || null,
+    color: input.color || null,
+    city: input.city,
+    district: input.district || null,
+    event_date: input.date,
+    description: input.description,
+    contact_name: input.contactName,
+    contact_phone: input.contactPhone,
+  };
+}
+
+function failIfDemoError(): void {
+  if (getDemoMode() === "error") {
+    throw new ApiError(0, "Не удалось связаться с сервером. Проверьте соединение и повторите попытку.");
+  }
+}
 
 export async function fetchPets(): Promise<Pet[]> {
-  await simulateRequest(700);
+  failIfDemoError();
   if (getDemoMode() === "empty") return [];
-  return [...store].sort(newestFirst);
+  const items = await request<ListingDto[]>("/listings?limit=100");
+  return items.map(toPet);
 }
-
 export async function fetchPet(id: string): Promise<Pet | null> {
-  await simulateRequest(400);
-  return store.find((pet) => pet.id === id) ?? null;
+  failIfDemoError();
+  if (!/^\d+$/.test(id)) return null;
+  try {
+    return toPet(await request<ListingDto>(`/listings/${id}`));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
-
 export async function fetchPetsByAuthor(authorId: string): Promise<Pet[]> {
-  await simulateRequest(500);
-  return store.filter((pet) => pet.authorId === authorId).sort(newestFirst);
+  failIfDemoError();
+  const items = await request<ListingDto[]>(`/listings?author_id=${authorId}&include_inactive=true&limit=100`);
+  return items.map(toPet);
 }
 
-export async function createPet(input: NewListing, authorId: string): Promise<Pet> {
-  await delay(800);
-  const pet: Pet = { ...input, id: String(nextId++), authorId };
-  store = [pet, ...store];
-  return pet;
+async function uploadPhoto(listingId: string | number, photo: File): Promise<ListingDto> {
+  const form = new FormData();
+  form.append("file", photo);
+  return request<ListingDto>(`/listings/${listingId}/photo`, { method: "POST", body: form });
+}
+export async function createPet(input: NewListing, photo: File): Promise<Pet> {
+  const created = await request<ListingDto>("/listings", { method: "POST", body: toBody(input) });
+  try {
+    return toPet(await uploadPhoto(created.id, photo));
+  } catch (error) {
+    await request<void>(`/listings/${created.id}`, { method: "DELETE" }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function updatePet(id: string, input: NewListing, isActive: boolean): Promise<Pet> {
+  const dto = await request<ListingDto>(`/listings/${id}`, {
+    method: "PATCH",
+    body: { ...toBody(input), is_active: isActive },
+  });
+  return toPet(dto);
 }
 
 export async function deletePet(id: string): Promise<void> {
-  await delay(500);
-  store = store.filter((pet) => pet.id !== id);
+  await request<void>(`/listings/${id}`, { method: "DELETE" });
 }
-
 export async function searchSimilar(file: File, species: PetSpecies): Promise<Pet[]> {
-  await simulateRequest(1400);
+  failIfDemoError();
   if (getDemoMode() === "empty") return [];
-  return store
-    .filter((pet) => pet.species === species)
-    .map((pet) => ({ ...pet, matchScore: 60 + ((file.size + Number(pet.id) * 37) % 36) }))
-    .sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+  const form = new FormData();
+  form.append("file", file);
+  form.append("species", species);
+  const items = await request<ListingMatchDto[]>("/listings/search", { method: "POST", body: form });
+  return items.map(toPet);
 }

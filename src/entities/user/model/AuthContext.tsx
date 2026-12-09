@@ -4,8 +4,6 @@ import { tokenStore } from "@/shared/api/tokenStore";
 import { authApi } from "../api/authApi";
 import { toUser } from "../api/userApi";
 import type { RegisterData, User } from "./types";
-
-/** loading — проверяем сохранённую сессию при запуске; authenticated / anonymous — итог. */
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
 interface AuthContextValue {
@@ -14,18 +12,14 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
-  /** Обновляет данные пользователя в состоянии (например, после редактирования профиля). */
+  
   applyUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-/** Хранит текущего пользователя и состояние входа для всего приложения. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>(() => (tokenStore.getRefresh() ? "loading" : "anonymous"));
-
-  // refresh token истёк или отозван (в том числе в другой вкладке) — возвращаем приложение в «гостя»
   useEffect(
     () =>
       onSessionExpired(() => {
@@ -35,7 +29,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // восстановление сессии после перезагрузки страницы: refresh token → новый access token → профиль
   useEffect(() => {
     if (!tokenStore.getRefresh()) return;
     let cancelled = false;
@@ -74,16 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const refreshToken = tokenStore.getRefresh();
-    // сначала очищаем состояние на клиенте — интерфейс «разлогинивается» сразу
     tokenStore.clear();
     setUser(null);
     setStatus("anonymous");
-    // затем просим сервер отозвать refresh token сессии (если связи нет — локальный выход всё равно выполнен)
     if (refreshToken) {
       try {
         await authApi.logout(refreshToken);
       } catch {
-        // сервер недоступен: токен остался только на сервере и истечёт сам
       }
     }
   }, []);
