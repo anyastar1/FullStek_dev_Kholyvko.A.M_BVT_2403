@@ -1,13 +1,7 @@
-/**
- * Хранилище токенов.
- * - access token живёт только в памяти: его не украсть из localStorage, а срок у него короткий;
- * - refresh token лежит в localStorage, чтобы вход сохранялся после перезагрузки страницы
- *   (компромисс: при XSS его можно прочитать, поэтому на сервере он одноразовый и отзываемый).
- */
 const REFRESH_KEY = "nashlis.refreshToken";
 
 let accessToken: string | null = null;
-let refreshFallback: string | null = null; // если localStorage недоступен (приватный режим)
+let refreshFallback: string | null = null;
 
 function readRefresh(): string | null {
   try {
@@ -23,7 +17,6 @@ function writeRefresh(token: string | null): void {
     if (token) localStorage.setItem(REFRESH_KEY, token);
     else localStorage.removeItem(REFRESH_KEY);
   } catch {
-    // хранилище недоступно — токен останется только в памяти
   }
 }
 

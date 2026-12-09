@@ -74,7 +74,6 @@ export const theme = createTheme(
     },
     components: {
       MuiCssBaseline: {
-        // Уважаем системную настройку «уменьшить движение»: анимации сводятся к мгновенным.
         styleOverrides: `
           @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {

@@ -1,7 +1,5 @@
 import { API_URL } from "@/shared/config/env";
 import { tokenStore } from "./tokenStore";
-
-/** Ошибка запроса к API: status = 0, если сервер недоступен. */
 export class ApiError extends Error {
   readonly status: number;
 
@@ -15,7 +13,6 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
-  /** false — запрос без токена (вход, регистрация, выход) */
   auth?: boolean;
 }
 
@@ -24,11 +21,7 @@ interface TokenPairDto {
   refresh_token: string;
 }
 
-// ---------- Уведомление приложения о потере сессии ----------
-
 const expiredListeners = new Set<() => void>();
-
-/** Подписка на «сессия закончилась» (refresh token истёк или отозван). Возвращает функцию отписки. */
 export function onSessionExpired(listener: () => void): () => void {
   expiredListeners.add(listener);
   return () => {
@@ -40,9 +33,6 @@ function expireSession(): void {
   tokenStore.clear();
   expiredListeners.forEach((listener) => listener());
 }
-
-// ---------- Низкий уровень ----------
-
 async function errorFromResponse(res: Response): Promise<ApiError> {
   let message = `Ошибка сервера (${res.status})`;
   try {
@@ -51,35 +41,31 @@ async function errorFromResponse(res: Response): Promise<ApiError> {
     if (typeof detail === "string") {
       message = detail;
     } else if (Array.isArray(detail)) {
-      // ошибки валидации FastAPI: [{ msg: "Value error, ..." }, ...]
       const texts = detail
         .map((item) => String((item as { msg?: unknown }).msg ?? "").replace(/^Value error, /, ""))
         .filter(Boolean);
       message = texts.join("; ") || "Некорректные данные";
     }
   } catch {
-    // тело ответа не JSON — оставляем сообщение по умолчанию
   }
   return new ApiError(res.status, message);
 }
 
 async function send(path: string, method: string, body: unknown, accessToken: string | null): Promise<Response> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData; 
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   try {
     return await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "Не удалось связаться с сервером. Проверьте, что backend запущен.");
   }
 }
-
-// ---------- Обновление access token ----------
-
 let refreshing: Promise<boolean> | null = null;
 
 async function doRefresh(): Promise<boolean> {
@@ -93,16 +79,11 @@ async function doRefresh(): Promise<boolean> {
     return true;
   }
   if (res.status === 401 || res.status === 422) {
-    expireSession(); // токен просрочен, отозван или повреждён — нужно войти заново
+    expireSession(); 
     return false;
   }
-  throw await errorFromResponse(res); // сбой сервера: сессию не трогаем, можно повторить позже
+  throw await errorFromResponse(res); 
 }
-
-/**
- * Меняет refresh token на новую пару токенов. Одновременные вызовы делят один запрос:
- * refresh token одноразовый, и второй параллельный запрос с ним был бы отклонён.
- */
 export function refreshSession(): Promise<boolean> {
   if (!refreshing) {
     refreshing = doRefresh().finally(() => {
@@ -111,10 +92,6 @@ export function refreshSession(): Promise<boolean> {
   }
   return refreshing;
 }
-
-// ---------- Основной метод ----------
-
-/** Запрос к API. При 401 один раз обновляет access token и повторяет запрос. */
 export async function request<T>(path: string, { method = "GET", body, auth = true }: RequestOptions = {}): Promise<T> {
   let res = await send(path, method, body, auth ? tokenStore.getAccess() : null);
 

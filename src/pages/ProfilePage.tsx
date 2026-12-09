@@ -6,7 +6,9 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { PetGrid, PetGridSkeleton, usePetsByAuthor, type Pet } from "@/entities/pet";
 import { useAuth, type User } from "@/entities/user";
 import { DeleteListingDialog } from "@/features/delete-listing";
+import { EditListingDialog } from "@/features/edit-listing";
 import { EditProfileDialog } from "@/features/edit-profile";
+import { MyPetsSection } from "@/features/my-pets";
 import { getInitials } from "@/shared/lib/format";
 import { AsyncBoundary } from "@/shared/ui/AsyncBoundary";
 import { EmptyState } from "@/shared/ui/StateViews";
@@ -56,6 +58,7 @@ export function ProfilePage() {
   const { user } = useAuth(); // страница приватная: сюда попадает только вошедший пользователь
   const myPets = usePetsByAuthor(user?.id ?? "");
   const [editOpen, setEditOpen] = useState(false);
+  const [petToEdit, setPetToEdit] = useState<Pet | null>(null);
   const [petToDelete, setPetToDelete] = useState<Pet | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -104,15 +107,36 @@ export function ProfilePage() {
                 pets={pets}
                 twoColumns
                 renderActions={(pet) => (
-                  <Button size="small" color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setPetToDelete(pet)}>
-                    Удалить
-                  </Button>
+                  <>
+                    <Button size="small" startIcon={<EditOutlinedIcon />} onClick={() => setPetToEdit(pet)}>
+                      Изменить
+                    </Button>
+                    <Button size="small" color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setPetToDelete(pet)}>
+                      Удалить
+                    </Button>
+                  </>
                 )}
               />
             )}
           </AsyncBoundary>
+
+          {user && (
+            <Box sx={{ mt: 7 }}>
+              <MyPetsSection userId={user.id} />
+            </Box>
+          )}
         </Grid>
       </Grid>
+
+      <EditListingDialog
+        pet={petToEdit}
+        onClose={() => setPetToEdit(null)}
+        onSaved={(pet) => {
+          setPetToEdit(null);
+          myPets.reload();
+          setNotice(`Объявление «${pet.name}» обновлено`);
+        }}
+      />
 
       {user && (
         <EditProfileDialog

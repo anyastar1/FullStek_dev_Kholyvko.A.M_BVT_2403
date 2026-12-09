@@ -4,7 +4,7 @@ import RoomOutlinedIcon from "@mui/icons-material/RoomOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router-dom";
-import { speciesLabel, StatusChip, usePet, type Pet } from "@/entities/pet";
+import { describePet, StatusChip, usePet, type Pet } from "@/entities/pet";
 import { formatDate } from "@/shared/lib/format";
 import { AsyncBoundary } from "@/shared/ui/AsyncBoundary";
 import { EmptyState } from "@/shared/ui/StateViews";
@@ -43,6 +43,12 @@ function PetDetail({ pet, justCreated }: { pet: Pet; justCreated: boolean }) {
         </Alert>
       </Collapse>
 
+      {!pet.isActive && (
+        <Alert severity="warning" sx={{ mb: 3 }}>
+          Объявление снято с публикации: его видите только вы. Вернуть его в ленту можно в личном кабинете.
+        </Alert>
+      )}
+
       <Grid container spacing={5}>
         <Grid item xs={12} md={7}>
           <Box sx={{ position: "relative" }}>
@@ -63,7 +69,7 @@ function PetDetail({ pet, justCreated }: { pet: Pet; justCreated: boolean }) {
                 {pet.name}
               </Typography>
               <Typography variant="body1" color="text.secondary">
-                {speciesLabel[pet.species]} · {pet.breed} · {pet.color}
+                {describePet(pet)}
               </Typography>
             </Box>
 
